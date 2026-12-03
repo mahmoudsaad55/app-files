@@ -61,6 +61,33 @@ try{db=JSON.parse(localStorage.getItem(K))||init()}catch(e){db=init()}
 if(!db.short)db.short=[];
 if(!db.sent)db.sent={};
 function save(){try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}}
+/* مزامنة أونلاين بين الأجهزة */
+var SBU='https://inlzqyoquaufmgxfpnii.supabase.co',SBK='sb_publishable_6R7XMvH3VuIFkJ66rj8lkw_B3BXziSQ',SBT='6e6cd8913d9a0e4117d202f49862bc2f575f8d550fcd177b';
+var DEV=(function(){var d=null;try{d=localStorage.getItem('moto_dev')}catch(x){}if(!d){d='d'+Math.random().toString(36).slice(2)+Date.now().toString(36);try{localStorage.setItem('moto_dev',d)}catch(x){}}return d})();
+var lastRev=0;try{lastRev=+localStorage.getItem('moto_rev')||0}catch(x){}
+var pushT=null,syncNote='';
+function saveLocal(){try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}}
+function recC(d){d=d||{};return(d.bikes||[]).length+(d.cust||[]).length+(d.sales||[]).length+(d.cash||[]).length}
+function sbH(w){var h={'apikey':SBK,'Authorization':'Bearer '+SBK,'x-sync-token':SBT};if(w){h['Content-Type']='application/json';h['Prefer']='resolution=merge-duplicates,return=minimal'}return h}
+function updSyn(){var s=$('syn');if(!s)return;var t=null;try{t=localStorage.getItem('moto_sync_at')}catch(x){}s.textContent=syncNote||(t?('✔ آخر مزامنة: '+new Date(t).toLocaleString('ar-EG')):'جاري الاتصال بالمزامنة...')}
+function schedPush(){if(pushT)clearTimeout(pushT);pushT=setTimeout(doPush,700)}
+async function doPush(){pushT=null;var rev=Date.now();if(rev<=lastRev)rev=lastRev+1;
+ try{var r=await fetch(SBU+'/rest/v1/showroom_state',{method:'POST',headers:sbH(1),body:JSON.stringify({id:1,rev:rev,device:DEV,data:db})});
+ if(r.ok){lastRev=rev;try{localStorage.setItem('moto_rev',''+rev);localStorage.setItem('moto_sync_at',new Date().toISOString())}catch(x){}syncNote=''}else syncNote='مشكلة في رفع البيانات - هيتحاول تاني'}catch(x){syncNote='النت فاصل - البيانات محفوظة على الجهاز وهتترفع لما النت يرجع'}updSyn()}
+async function doPull(){try{var r=await fetch(SBU+'/rest/v1/showroom_state?id=eq.1&select=rev,device,data',{headers:sbH()});
+ if(!r.ok)return null;var a=await r.json();var row=a&&a[0];
+ if(row&&row.rev>lastRev&&row.device!=DEV){
+  if(lastRev==0&&recC(db)>0&&recC(row.data)==0){doPush();return row}
+  db=Object.assign(init(),row.data);if(!db.short)db.short=[];if(!db.sent)db.sent={};lastRev=row.rev;
+  try{localStorage.setItem('moto_rev',''+row.rev);localStorage.setItem('moto_sync_at',new Date().toISOString())}catch(x){}saveLocal();
+  var ae=document.activeElement;if(!(ae&&(ae.tagName=='INPUT'||ae.tagName=='TEXTAREA'||ae.tagName=='SELECT')))render();}
+ return row||null}catch(x){return null}}
+async function boot(){var row=null;try{row=await Promise.race([doPull(),new Promise(function(res){setTimeout(function(){res('t')},5000)})])}catch(x){}
+ if(!row||lastRev>(row.rev||0))doPush();
+ render();setInterval(doPull,10000);
+ document.addEventListener('visibilitychange',function(){if(!document.hidden)doPull()});
+ window.addEventListener('online',function(){doPush();doPull()})}
+function save(){try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}schedPush()}
 function $(i){return document.getElementById(i)}
 function f(n){return Number(n||0).toLocaleString('ar-EG')}
 function e(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -86,7 +113,7 @@ var tabs=[['dash','الرئيسية'],['find','🔍 بحث سريع'],['stock','
 function go(t){tab=t;render()}
 function render(){derive();if(!unl)return lockUI();
   $('nav').innerHTML=tabs.map(function(t){return '<button class="'+(t[0]==tab?'on':'')+'" onclick="go(\''+t[0]+'\')">'+t[1]+'</button>'}).join('');
-  $('app').innerHTML=pages[tab]();
+  $('app').innerHTML=pages[tab]();updSyn();
 }
 var pages={
 dash:function(){
@@ -97,8 +124,8 @@ dash:function(){
   var m=today().slice(0,7),p=calc(m+'-01',m+'-31');
   return '<div class="grid">'+
    [['رصيد الخزنة',bal()],['عدد الموتوسيكلات بالمخزن',st.length],['قيمة المخزن (بالتكلفة)',val],['مستحق على العملاء',co],['مستحق للموردين',so],['أقساط متأخرة',late().length],['عملاء عليهم أقساط مستحقة',Object.keys(remMap()).length],['نواقص مطلوبة',db.short.filter(function(x){return !x.done}).length],['صافي ربح الشهر',p.net]].map(function(x){return '<div class="stat"><small>'+x[0]+'</small><b class="'+(x[0]=='صافي ربح الشهر'?(x[1]<0?'bad':'ok'):'')+'">'+f(x[1])+'</b></div>'}).join('')+'</div>'+
-   '<div class="card" style="margin-top:12px"><h3>ابدأ بالترتيب ده</h3>١) أضف موردين وعملاء ← ٢) سجّل شراء موتوسيكل في المخزن ← ٣) سجّل بيع ← ٤) راجع الخزنة والأرباح. البيانات محفوظة على نفس الجهاز والمتصفح.</div>'+
-   '<div class="card"><h3>نسخة احتياطية</h3><button class="btn" onclick="bk()">تحميل نسخة</button> <button class="btn" style="background:var(--mu)" onclick="bkTxt()">عرض النسخة كنص</button> <button class="btn" style="background:var(--mu)" onclick="impPick()">استرجاع من ملف</button> <button class="btn" style="background:var(--mu)" onclick="impTxt()">استرجاع من النص</button><textarea id="bkt" placeholder="هنا تظهر النسخة كنص (انسخها) أو الصق نسخة عشان تسترجعها" style="width:100%;height:70px;margin-top:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)"></textarea> <button class="btn" style="background:var(--bad)" onclick="rs()">مسح كل البيانات</button><div id="msg" style="margin-top:8px;color:var(--mu)"></div></div>'+'<div class="card"><h3>تغيير الرقم السري</h3><div class="form">'+inp('po','الرقم الحالي','password')+inp('pn2','الرقم الجديد','password')+'<button class="btn" onclick="chPin()">تغيير</button></div><div id="pm" style="margin-top:8px"></div><div style="margin-top:8px;color:var(--mu);font-size:12px">لو نسيت الرقم السري مفيش طريقة لاسترجاعه غير مسح بيانات المتصفح (وده بيمسح البيانات كلها). خد نسخة احتياطية دايمًا.</div></div>';
+   '<div class="card" style="margin-top:12px"><h3>ابدأ بالترتيب ده</h3>١) أضف موردين وعملاء ← ٢) سجّل شراء موتوسيكل في المخزن ← ٣) سجّل بيع ← ٤) راجع الخزنة والأرباح. البيانات بتتزامن أونلاين بين كل الأجهزة اللي عليها البرنامج، ومحفوظة كمان على كل جهاز لو النت فصل.</div>'+
+   '<div class="card"><h3>نسخة احتياطية</h3><button class="btn" onclick="bk()">تحميل نسخة</button> <button class="btn" style="background:var(--mu)" onclick="bkTxt()">عرض النسخة كنص</button> <button class="btn" style="background:var(--mu)" onclick="impPick()">استرجاع من ملف</button> <button class="btn" style="background:var(--mu)" onclick="impTxt()">استرجاع من النص</button><textarea id="bkt" placeholder="هنا تظهر النسخة كنص (انسخها) أو الصق نسخة عشان تسترجعها" style="width:100%;height:70px;margin-top:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)"></textarea> <button class="btn" style="background:var(--bad)" onclick="rs()">مسح كل البيانات</button><div id="msg" style="margin-top:8px;color:var(--mu)"></div><div id="syn" style="margin-top:6px;color:var(--mu);font-size:12px"></div></div>'+'<div class="card"><h3>تغيير الرقم السري</h3><div class="form">'+inp('po','الرقم الحالي','password')+inp('pn2','الرقم الجديد','password')+'<button class="btn" onclick="chPin()">تغيير</button></div><div id="pm" style="margin-top:8px"></div><div style="margin-top:8px;color:var(--mu);font-size:12px">لو نسيت الرقم السري مفيش طريقة لاسترجاعه غير مسح بيانات المتصفح (وده بيمسح البيانات كلها). خد نسخة احتياطية دايمًا.</div></div>';
 },
 stock:function(){
   var G=grp(db.bikes.slice().reverse()).map(function(g){var b=g.b,A=0,S=0,R=0,del=0;g.ids.forEach(function(x){var u=db.bikes.filter(function(y){return y.id==x})[0];if(u.ret)R++;else if(u.sold)S++;else{A++;if(!del)del=x}});if(!del)del=g.ids[0];
@@ -297,7 +324,7 @@ function impPick(){var i=document.createElement('input');i.type='file';i.accept=
 function bk(){try{var a=document.createElement('a');a.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(db));a.download='backup-'+today()+'.json';a.click()}catch(x){}
   $('msg').textContent='لو التحميل مش شغال داخل الصفحة، افتح الصفحة في المتصفح مباشرة.'}
 function rs(){ask('هتمسح كل البيانات نهائيًا ومش هتعرف ترجعها. متأكد؟',function(){db=init();save();render()})}
-render();
+boot();
 if('serviceWorker' in navigator&&location.protocol.indexOf('http')==0)navigator.serviceWorker.register('sw.js').catch(function(){});
 </script>
 </body>
