@@ -123,7 +123,7 @@ dash:function(){
   var so=db.sup.reduce(function(s,c){return s+Math.max(0,supOwe(c.id))},0);
   var m=today().slice(0,7),p=calc(m+'-01',m+'-31');
   return '<div class="grid">'+
-   [['رصيد الخزنة',bal()],['عدد الموتوسيكلات بالمخزن',st.length],['قيمة المخزن (بالتكلفة)',val],['مستحق على العملاء',co],['مستحق للموردين',so],['أقساط متأخرة',late().length],['عملاء عليهم أقساط مستحقة',Object.keys(remMap()).length],['نواقص مطلوبة',db.short.filter(function(x){return !x.done}).length],['صافي ربح الشهر',p.net]].map(function(x){return '<div class="stat"><small>'+x[0]+'</small><b class="'+(x[0]=='صافي ربح الشهر'?(x[1]<0?'bad':'ok'):'')+'">'+f(x[1])+'</b></div>'}).join('')+'</div>'+
+   [['رصيد الخزنة',bal()],['عدد الموتوسيكلات بالمخزن',st.length],['قيمة المخزن (بالتكلفة)',val],['مستحق على العملاء',co],['مستحق للموردين',so],['أقساط متأخرة',late().length],['عملاء عليهم أقساط مستحقة',Object.keys(remMap()).length],['نواقص عند المورد',db.short.filter(function(x){return !x.done}).length],['صافي ربح الشهر',p.net]].map(function(x){return '<div class="stat"><small>'+x[0]+'</small><b class="'+(x[0]=='صافي ربح الشهر'?(x[1]<0?'bad':'ok'):'')+'">'+f(x[1])+'</b></div>'}).join('')+'</div>'+
    '<div class="card" style="margin-top:12px"><h3>ابدأ بالترتيب ده</h3>١) أضف موردين وعملاء ← ٢) سجّل شراء موتوسيكل في المخزن ← ٣) سجّل بيع ← ٤) راجع الخزنة والأرباح. البيانات بتتزامن أونلاين بين كل الأجهزة اللي عليها البرنامج، ومحفوظة كمان على كل جهاز لو النت فصل.</div>'+
    '<div class="card"><h3>نسخة احتياطية</h3><button class="btn" onclick="bk()">تحميل نسخة</button> <button class="btn" style="background:var(--mu)" onclick="bkTxt()">عرض النسخة كنص</button> <button class="btn" style="background:var(--mu)" onclick="impPick()">استرجاع من ملف</button> <button class="btn" style="background:var(--mu)" onclick="impTxt()">استرجاع من النص</button><textarea id="bkt" placeholder="هنا تظهر النسخة كنص (انسخها) أو الصق نسخة عشان تسترجعها" style="width:100%;height:70px;margin-top:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)"></textarea> <button class="btn" style="background:var(--bad)" onclick="rs()">مسح كل البيانات</button><div id="msg" style="margin-top:8px;color:var(--mu)"></div><div id="syn" style="margin-top:6px;color:var(--mu);font-size:12px"></div></div>'+'<div class="card"><h3>تغيير الرقم السري</h3><div class="form">'+inp('po','الرقم الحالي','password')+inp('pn2','الرقم الجديد','password')+'<button class="btn" onclick="chPin()">تغيير</button></div><div id="pm" style="margin-top:8px"></div><div style="margin-top:8px;color:var(--mu);font-size:12px">لو نسيت الرقم السري مفيش طريقة لاسترجاعه غير مسح بيانات المتصفح (وده بيمسح البيانات كلها). خد نسخة احتياطية دايمًا.</div></div>';
 },
@@ -157,8 +157,13 @@ ret:function(){
   '<div class="card"><h3>مرتجع مشتريات (إرجاع موتوسيكل للمورد)</h3><div class="form">'+sel('rb2','الموتوسيكل',[['','— اختر —']].concat(grp(bs).map(function(g){return[g.ids[0],bn(g.ids[0])+' - متاح '+g.ids.length+' - '+nm(db.sup,g.b.sup)]})))+inp('rm2','المبلغ المسترد من المورد للخزنة','number',0)+'<button class="btn" onclick="retBuy()">تسجيل المرتجع</button></div></div>'+
   '<div class="card"><h3>سجل المرتجعات</h3>'+tbl(['التاريخ','النوع','الموتوسيكل','الطرف','المبلغ',''],rows)+'</div>'},
 short:function(){
-  var rows=db.short.slice().reverse().map(function(x){return row([e(x.item),e(x.qty),e(x.note),x.done?'<span class="ok">تم</span>':'<span class="bad">مطلوب</span>','<button class="btn s" style="background:var(--pr)" onclick="togShort('+x.id+')">'+(x.done?'إلغاء':'تم')+'</button> <button class="btn s" onclick="delShort('+x.id+')">حذف</button>'])});
-  return '<div class="card"><h3>إضافة ناقص (موديل / قطعة غيار / إكسسوار)</h3><div class="form">'+inp('xi','الصنف')+inp('xq','الكمية','number',1)+inp('xn','ملاحظة / المورد')+'<button class="btn" onclick="addShort()">إضافة</button></div></div><div class="card"><h3>قائمة النواقص</h3>'+tbl(['الصنف','الكمية','ملاحظة','الحالة',''],rows)+'</div>'},
+  var pend=db.short.filter(function(x){return !x.done}).slice().reverse();
+  var arr=db.short.filter(function(x){return x.done}).slice().reverse();
+  var pr=pend.map(function(x){return row([e(x.item),e(x.qty),e(x.note),'<button class="btn s" style="background:var(--ok)" onclick="arrShort('+x.id+')">وصلت</button> <button class="btn s" onclick="delShort('+x.id+')">حذف</button>'])});
+  var ar=arr.map(function(x){return row([e(x.item),e(x.qty),e(x.note),e(x.arr||'-'),'<button class="btn s" style="background:var(--mu)" onclick="unArr('+x.id+')">تراجع</button> <button class="btn s" onclick="delShort('+x.id+')">حذف</button>'])});
+  return '<div class="card"><h3>إضافة ناقص (شاسيه / فبر / موتور / عجل ...)</h3><div class="form">'+inp('xi','الصنف')+inp('xq','الكمية','number',1)+inp('xn','ملاحظة / المورد')+'<button class="btn" onclick="addShort()">إضافة</button></div><div style="color:var(--mu);font-size:13px;margin-top:6px">الناقص بيفضل في قائمة "عند المورد" لحد ما يوصل. لما يوصل دوس "وصلت" فبيتسجل بتاريخه في سجل الوصول.</div></div>'+
+  '<div class="card"><h3>عند المورد (لسه ما وصلتش)</h3>'+tbl(['الصنف','الكمية','ملاحظة',''],pr)+'</div>'+
+  '<div class="card"><h3>سجل الوصول</h3>'+tbl(['الصنف','الكمية','ملاحظة','تاريخ الوصول',''],ar)+'</div>'},
 cust:function(){return party('cust','عميل',custOwe,'تحصيل','collect')},
 sup:function(){return party('sup','مورد',supOwe,'سداد','pay')},
 exp:function(){
@@ -223,8 +228,8 @@ function retSale(){var s=db.sales.filter(function(x){return x.id==+v('rs1')})[0]
 function retBuy(){var b=db.bikes.filter(function(x){return x.id==+v('rb2')})[0],r=n('rm2');if(!b)return alert('اختر الموتوسيكل');
   b.ret=true;b.rdate=today();b.refund=r;if(r>0)cashIn(r,'مرتجع مشتريات '+bn(b.id)+' من '+nm(db.sup,b.sup),{sup:b.sup,rbike:b.id});save();render()}
 function addShort(){if(!v('xi'))return alert('اكتب الصنف');db.short.push({id:id(),item:v('xi'),qty:v('xq'),note:v('xn'),done:false});save();render()}
-function togShort(i){db.short.forEach(function(x){if(x.id==i)x.done=!x.done});save();render()}
-function delShort(i){db.short=db.short.filter(function(x){return x.id!=i});save();render()}
+function arrShort(i){db.short.forEach(function(x){if(x.id==i){x.done=true;x.arr=today()}});save();render()}
+function unArr(i){db.short.forEach(function(x){if(x.id==i){x.done=false;delete x.arr}});save();render()}
 function showInv(sid){var s=db.sales.filter(function(x){return x.id==sid})[0];if(!s)return;
   var c=db.cust.filter(function(x){return x.id==s.cust})[0]||{},b=db.bikes.filter(function(x){return x.id==s.bike})[0]||{};
   var paid=s.down||0,rem=s.price-paid;
@@ -313,7 +318,7 @@ function findHTML(q){q=String(q||'').trim().toLowerCase();if(!q)return '<div cla
   var C=db.cash.filter(function(x){return m(x.desc)||m(x.amt)||m(x.date)}).slice(-30).reverse();
   if(C.length)h+='<div class="card"><h3>💰 حركات الخزنة المطابقة (آخر 30)</h3>'+tbl(['التاريخ','النوع','البيان','المبلغ'],C.map(function(x){return row([x.date,x.type=='in'?'وارد':'منصرف',e(x.desc),f(x.amt)])}))+'</div>';
   var S=db.short.filter(function(x){return m(x.item)||m(x.note)});
-  if(S.length)h+='<div class="card"><h3>📋 نواقص</h3>'+tbl(['الصنف','الكمية','ملاحظة','الحالة'],S.map(function(x){return row([e(x.item),e(x.qty),e(x.note),x.done?'تم':'مطلوب'])}))+'</div>';
+  if(S.length)h+='<div class="card"><h3>📋 نواقص</h3>'+tbl(['الصنف','الكمية','ملاحظة','الحالة'],S.map(function(x){return row([e(x.item),e(x.qty),e(x.note),x.done?('وصلت'+(x.arr?' '+x.arr:'')):'عند المورد'])}))+'</div>';
   return h||'<div class="card">مفيش نتايج لـ «'+e(q)+'»</div>'}
 function bkTxt(){$('bkt').value=JSON.stringify(db);$('bkt').select();try{document.execCommand('copy');$('msg').textContent='النسخة اتكتبت في الخانة وانتسخت (لو منتسختش انسخها بإيدك).'}catch(x){}}
 function impLoad(t){var o;try{o=JSON.parse(t)}catch(x){return alert('النسخة دي مش سليمة')}
