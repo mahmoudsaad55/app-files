@@ -78,7 +78,9 @@ function bal(){return db.cash.reduce(function(s,c){return s+(c.type=='in'?c.amt:
 function custOwe(i){var s=0;db.sales.forEach(function(x){if(x.cust==i&&!x.ret)s+=x.price});db.cash.forEach(function(c){if(c.cust==i)s+=(c.type=='in'?-c.amt:c.amt)});return s}
 function supOwe(i){var s=0;db.bikes.forEach(function(x){if(x.sup==i&&!x.ret)s+=x.cost});db.cash.forEach(function(c){if(c.sup==i)s+=(c.type=='out'?-c.amt:c.amt)});return s}
 function nm(a,i){var x=a.filter(function(y){return y.id==i})[0];return x?x.name:'-'}
-function bn(i){var b=db.bikes.filter(function(y){return y.id==i})[0];return b?b.model+' '+b.color+' ('+b.chassis+')':'-'}
+function bn(i){var b=db.bikes.filter(function(y){return y.id==i})[0];return b?[b.type,b.model,b.color].filter(Boolean).join(' ')+(b.chassis?' - شاسيه '+b.chassis:'')+(b.engine?' - موتور '+b.engine:''):'-'}
+function ukey(b){return [b.type||'',b.model,b.color||'',b.year||'',b.sup,b.cost,b.chassis||'',b.engine||''].join('|')}
+function grp(list){var m={},o=[];list.forEach(function(b){var k=ukey(b);if(!m[k]){m[k]={b:b,ids:[]};o.push(m[k])}m[k].ids.push(b.id)});return o}
 
 var tabs=[['dash','الرئيسية'],['find','🔍 بحث سريع'],['stock','المخزن'],['sales','المبيعات'],['inst','الأقساط'],['rem','تذكيرات واتساب'],['ret','المرتجعات'],['cust','العملاء'],['sup','الموردين'],['short','النواقص'],['exp','المصاريف'],['cash','الخزنة'],['rep','الأرباح والخسائر']];
 function go(t){tab=t;render()}
@@ -99,14 +101,15 @@ dash:function(){
    '<div class="card"><h3>نسخة احتياطية</h3><button class="btn" onclick="bk()">تحميل نسخة</button> <button class="btn" style="background:var(--mu)" onclick="bkTxt()">عرض النسخة كنص</button> <button class="btn" style="background:var(--mu)" onclick="impPick()">استرجاع من ملف</button> <button class="btn" style="background:var(--mu)" onclick="impTxt()">استرجاع من النص</button><textarea id="bkt" placeholder="هنا تظهر النسخة كنص (انسخها) أو الصق نسخة عشان تسترجعها" style="width:100%;height:70px;margin-top:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)"></textarea> <button class="btn" style="background:var(--bad)" onclick="rs()">مسح كل البيانات</button><div id="msg" style="margin-top:8px;color:var(--mu)"></div></div>'+'<div class="card"><h3>تغيير الرقم السري</h3><div class="form">'+inp('po','الرقم الحالي','password')+inp('pn2','الرقم الجديد','password')+'<button class="btn" onclick="chPin()">تغيير</button></div><div id="pm" style="margin-top:8px"></div><div style="margin-top:8px;color:var(--mu);font-size:12px">لو نسيت الرقم السري مفيش طريقة لاسترجاعه غير مسح بيانات المتصفح (وده بيمسح البيانات كلها). خد نسخة احتياطية دايمًا.</div></div>';
 },
 stock:function(){
-  var rows=db.bikes.slice().reverse().map(function(b){return row([e(b.model),e(b.color),e(b.year),e(b.chassis),e(nm(db.sup,b.sup)),f(b.cost),b.ret?'مرتجع للمورد':b.sold?'<span class="ok">مباع</span>':'بالمخزن','<button class="btn s" onclick="delBike('+b.id+')">حذف</button>'])});
-  return '<div class="card"><h3>شراء موتوسيكل (إضافة للمخزن)</h3><div class="form">'+inp('bm','الموديل')+inp('bc','اللون')+inp('by','السنة','number')+inp('bch','رقم الشاسيه')+sel('bs','المورد',[['','— اختر —']].concat(db.sup.map(function(s){return[s.id,s.name]})))+inp('bco','سعر الشراء','number')+inp('bp','المدفوع للمورد','number')+'<button class="btn" onclick="addBike()">حفظ</button></div></div>'+
-   '<div class="card"><h3>المخزن</h3>'+tbl(['الموديل','اللون','السنة','الشاسيه','المورد','التكلفة','الحالة',''],rows)+'</div>';
+  var G=grp(db.bikes.slice().reverse()).map(function(g){var b=g.b,A=0,S=0,R=0,del=0;g.ids.forEach(function(x){var u=db.bikes.filter(function(y){return y.id==x})[0];if(u.ret)R++;else if(u.sold)S++;else{A++;if(!del)del=x}});if(!del)del=g.ids[0];
+    return row([e(b.type),e(b.model),e(b.color),e(b.year),e(b.chassis||'-'),e(b.engine||'-'),e(nm(db.sup,b.sup)),f(b.cost),g.ids.length,'<span class="'+(A?'ok':'')+'">بالمخزن: '+A+'</span>'+(S?' | مباع: '+S:'')+(R?' | مرتجع: '+R:''),'<button class="btn s" onclick="delBike('+del+')">حذف واحد</button>'])});
+  return '<div class="card"><h3>توريد موتوسيكلات (إضافة للمخزن)</h3><div class="form">'+inp('bt','النوع (مثال: سكوتر / ٣ عجل)')+inp('bm','الموديل')+inp('bc','اللون')+inp('by','السنة','number')+inp('bq','الكمية','number',1)+sel('bs','المورد',[['','— اختر —']].concat(db.sup.map(function(s){return[s.id,s.name]})))+inp('bco','سعر الوحدة','number')+inp('bp','المدفوع للمورد (إجمالي)','number')+'<button class="btn" onclick="addBike()">حفظ</button></div><div style="color:var(--mu);font-size:13px;margin-top:6px">التوريد بالكمية والنوع والموديل فقط. رقم الشاسيه والموتور بيتسجلوا وقت البيع.</div></div>'+
+   '<div class="card"><h3>المخزن</h3>'+tbl(['النوع','الموديل','اللون','السنة','الشاسيه','الموتور','المورد','سعر الوحدة','الكمية','الحالة',''],G)+'</div>';
 },
 sales:function(){
-  var av=db.bikes.filter(function(b){return !b.sold&&!b.ret});
+  var av=grp(db.bikes.filter(function(b){return !b.sold&&!b.ret}));
   var rows=db.sales.slice().reverse().map(function(s){var b=db.bikes.filter(function(x){return x.id==s.bike})[0]||{cost:0},pr=s.price-b.cost;return row([s.date,e(bn(s.bike)),e(nm(db.cust,s.cust)),f(s.price),s.ret?'مرتجع':s.inst&&s.inst.length?'تقسيط':'نقدي','<span class="'+(pr<0?'bad':'ok')+'">'+f(pr)+'</span>','<button class="btn s" style="background:var(--pr)" onclick="showInv('+s.id+')">طباعة</button> <button class="btn s" onclick="delSale('+s.id+')">حذف</button>'])});
-  return '<div class="card"><h3>عملية بيع</h3><div class="form">'+sel('sb','الموتوسيكل',[['','— اختر —']].concat(av.map(function(b){return[b.id,bn(b.id)+' - تكلفة '+f(b.cost)]})))+sel('sc','العميل',[['','— اختر —']].concat(db.cust.map(function(c){return[c.id,c.name]})))+inp('sp','سعر البيع','number')+inp('sx','زيادة التقسيط (اختياري)','number')+inp('spd','المقدم / المدفوع الآن','number')+inp('sm','عدد شهور التقسيط (0 = نقدي)','number',0)+'<button class="btn" onclick="addSale()">تسجيل البيع</button></div></div>'+
+  return '<div class="card"><h3>عملية بيع</h3><div class="form">'+sel('sb','الموتوسيكل',[['','— اختر —']].concat(av.map(function(g){return[g.ids[0],bn(g.ids[0])+' - متاح '+g.ids.length+' - تكلفة '+f(g.b.cost)]})))+inp('sch','رقم الشاسيه')+inp('sen','رقم الموتور')+sel('sc','العميل',[['','— اختر —']].concat(db.cust.map(function(c){return[c.id,c.name]})))+inp('sp','سعر البيع','number')+inp('sx','زيادة التقسيط (اختياري)','number')+inp('spd','المقدم / المدفوع الآن','number')+inp('sm','عدد شهور التقسيط (0 = نقدي)','number',0)+'<button class="btn" onclick="addSale()">تسجيل البيع</button></div></div>'+
    '<div class="card"><h3>سجل المبيعات</h3>'+tbl(['التاريخ','الموتوسيكل','العميل','السعر','النوع','الربح',''],rows)+'</div>';
 },
 find:function(){return '<div class="card"><input id="fq" placeholder="🔍 ابحث: اسم عميل / مورد / موديل / شاسيه / تليفون / أي كلمة" oninput="doFind()" value="'+e(fq)+'" style="font-size:16px"></div><div id="fr">'+findHTML(fq)+'</div>'},
@@ -124,7 +127,7 @@ ret:function(){
   var ss=db.sales.filter(function(s){return !s.ret}),bs=db.bikes.filter(function(b){return !b.sold&&!b.ret});
   var rows=db.sales.filter(function(s){return s.ret}).map(function(s){return row([s.rdate,'مرتجع مبيعات',e(bn(s.bike)),e(nm(db.cust,s.cust)),f(s.refund),'<button class="btn s" onclick="undoRS('+s.id+')">حذف</button>'])}).concat(db.bikes.filter(function(b){return b.ret}).map(function(b){return row([b.rdate,'مرتجع مشتريات',e(bn(b.id)),e(nm(db.sup,b.sup)),f(b.refund),'<button class="btn s" onclick="undoRB('+b.id+')">حذف</button>'])}));
   return '<div class="card"><h3>مرتجع مبيعات (العميل رجّع موتوسيكل)</h3><div class="form">'+sel('rs1','عملية البيع',[['','— اختر —']].concat(ss.map(function(s){return[s.id,'#'+s.id+' '+bn(s.bike)+' - '+nm(db.cust,s.cust)]})))+inp('rm1','المبلغ المرتد للعميل من الخزنة','number',0)+'<button class="btn" onclick="retSale()">تسجيل المرتجع</button></div></div>'+
-  '<div class="card"><h3>مرتجع مشتريات (إرجاع موتوسيكل للمورد)</h3><div class="form">'+sel('rb2','الموتوسيكل',[['','— اختر —']].concat(bs.map(function(b){return[b.id,bn(b.id)+' - '+nm(db.sup,b.sup)]})))+inp('rm2','المبلغ المسترد من المورد للخزنة','number',0)+'<button class="btn" onclick="retBuy()">تسجيل المرتجع</button></div></div>'+
+  '<div class="card"><h3>مرتجع مشتريات (إرجاع موتوسيكل للمورد)</h3><div class="form">'+sel('rb2','الموتوسيكل',[['','— اختر —']].concat(grp(bs).map(function(g){return[g.ids[0],bn(g.ids[0])+' - متاح '+g.ids.length+' - '+nm(db.sup,g.b.sup)]})))+inp('rm2','المبلغ المسترد من المورد للخزنة','number',0)+'<button class="btn" onclick="retBuy()">تسجيل المرتجع</button></div></div>'+
   '<div class="card"><h3>سجل المرتجعات</h3>'+tbl(['التاريخ','النوع','الموتوسيكل','الطرف','المبلغ',''],rows)+'</div>'},
 short:function(){
   var rows=db.short.slice().reverse().map(function(x){return row([e(x.item),e(x.qty),e(x.note),x.done?'<span class="ok">تم</span>':'<span class="bad">مطلوب</span>','<button class="btn s" style="background:var(--pr)" onclick="togShort('+x.id+')">'+(x.done?'إلغاء':'تم')+'</button> <button class="btn s" onclick="delShort('+x.id+')">حذف</button>'])});
@@ -156,14 +159,17 @@ function party(k,lbl,fn,act,fnAct){
 function addParty(k){var nme=v('pn');if(!nme)return alert('اكتب الاسم');db[k].push({id:id(),name:nme,phone:v('pph')});save();render()}
 function payParty(k){var i=+v('pid'),a=n('pam');if(!i||a<=0)return alert('اختر الاسم وأدخل مبلغ صحيح');
   if(k=='cust'){cashIn(a,'تحصيل من '+nm(db.cust,i),{cust:i})}else cashOut(a,'سداد إلى '+nm(db.sup,i),{sup:i});save();render()}
-function addBike(){var c=n('bco'),p=n('bp');if(!v('bm')||!v('bs')||c<=0)return alert('أدخل الموديل والمورد وسعر الشراء');
-  if(p>c)return alert('المدفوع أكبر من السعر');
-  var b={id:id(),model:v('bm'),color:v('bc'),year:v('by'),chassis:v('bch'),sup:+v('bs'),cost:c,sold:false,date:today()};
-  db.bikes.push(b);if(p>0)cashOut(p,'شراء '+b.model+' من '+nm(db.sup,b.sup),{sup:b.sup,bike:b.id});save();render()}
+function addBike(){var c=n('bco'),p=n('bp'),q=Math.floor(n('bq'));if(!v('bm')||!v('bs')||c<=0||q<1)return alert('أدخل الموديل والكمية والمورد وسعر الوحدة');
+  if(p>c*q)return alert('المدفوع أكبر من الإجمالي');
+  var sp=+v('bs'),first=0;for(var k=0;k<q;k++){var b={id:id(),type:v('bt'),model:v('bm'),color:v('bc'),year:v('by'),chassis:'',engine:'',sup:sp,cost:c,sold:false,date:today()};if(!first)first=b.id;db.bikes.push(b)}
+  if(p>0)cashOut(p,'توريد '+q+' × '+[v('bt'),v('bm')].filter(Boolean).join(' ')+' من '+nm(db.sup,sp),{sup:sp});save();render()}
 function delBike(i){if(!confirm('حذف الموتوسيكل؟ (لن تُحذف مدفوعات الخزنة)'))return;db.bikes=db.bikes.filter(function(b){return b.id!=i});db.cash=db.cash.filter(function(c){return c.bike!=i});save();render()}
 function addSale(){var b=+v('sb'),c=+v('sc'),p=n('sp'),d=n('spd');if(!b||!c||p<=0)return alert('اختر الموتوسيكل والعميل وأدخل السعر');
+  var bk0=db.bikes.filter(function(y){return y.id==b})[0],ch=v('sch')||bk0.chassis||'',en=v('sen')||bk0.engine||'';
+  if(!ch||!en)return alert('أدخل رقم الشاسيه ورقم الموتور');
+  if(db.bikes.some(function(y){return y.id!=b&&y.chassis&&y.chassis.toLowerCase()==ch.toLowerCase()}))return alert('رقم الشاسيه ده متسجل قبل كده على موتوسيكل تاني');
   var x=n('sx'),m=Math.max(0,Math.floor(n('sm'))),t=p+x;if(d>t)return alert('المقدم أكبر من الإجمالي');
-  var s={id:id(),date:today(),bike:b,cust:c,price:t,down:d,inst:sched(t-d,m)};db.sales.push(s);db.bikes.forEach(function(x){if(x.id==b)x.sold=true});
+  var s={id:id(),date:today(),bike:b,cust:c,price:t,down:d,inst:sched(t-d,m)};s.chassis=ch;s.engine=en;s.fresh=!(bk0.chassis&&bk0.engine);db.sales.push(s);db.bikes.forEach(function(x){if(x.id==b){x.sold=true;x.chassis=ch;x.engine=en}});
   if(d>0)cashIn(d,'بيع '+bn(b)+' إلى '+nm(db.cust,c),{cust:c,sale:s.id});save();render()}
 function addExp(){var a=n('ea');if(a<=0)return alert('أدخل المبلغ');var x={id:id(),date:today(),cat:v('ec'),note:v('en'),amt:a};db.exp.push(x);cashOut(a,'مصروف: '+v('ec'),{exp:x.id});save();render()}
 function addCash(){var a=n('ca');if(a<=0)return alert('أدخل المبلغ');(v('ct')=='in'?cashIn:cashOut)(a,v('cd')||'حركة يدوية');save();render()}
@@ -196,7 +202,7 @@ function showInv(sid){var s=db.sales.filter(function(x){return x.id==sid})[0];if
   var c=db.cust.filter(function(x){return x.id==s.cust})[0]||{},b=db.bikes.filter(function(x){return x.id==s.bike})[0]||{};
   var paid=s.down||0,rem=s.price-paid;
   var h='<div class="sheet"><div style="text-align:center"><h2 style="margin:0">معرض الحاج جمال كاسب</h2><div>فاتورة بيع رقم '+s.id+(s.ret?' (مرتجعة)':'')+'</div></div><p>التاريخ: '+s.date+'<br>العميل: '+e(c.name)+' — تليفون: '+e(c.phone)+'</p>'+
-  tbl(['البيان','القيمة'],[row(['الموتوسيكل',e(b.model)+' '+e(b.color)+' '+e(b.year)]),row(['رقم الشاسيه',e(b.chassis)]),row(['إجمالي السعر',f(s.price)]),row(['المقدم / المدفوع',f(paid)]),row(['<b>المتبقي وقت البيع</b>','<b>'+f(rem)+'</b>'])]);
+  tbl(['البيان','القيمة'],[row(['الموتوسيكل',e(b.model)+' '+e(b.color)+' '+e(b.year)]),row(['النوع',e(b.type)]),row(['رقم الشاسيه',e(s.chassis||b.chassis)]),row(['رقم الموتور',e(s.engine||b.engine)]),row(['إجمالي السعر',f(s.price)]),row(['المقدم / المدفوع',f(paid)]),row(['<b>المتبقي وقت البيع</b>','<b>'+f(rem)+'</b>'])]);
   if(s.inst&&s.inst.length)h+='<h4>جدول الأقساط</h4>'+tbl(['#','الاستحقاق','القسط'],s.inst.map(function(q,i){return row([i+1,q.due,f(q.amt)])}));
   h+='<p style="margin-top:30px">توقيع العميل: ____________ &nbsp;&nbsp; توقيع المعرض: ____________</p><div class="noprint" style="text-align:center"><button class="btn" onclick="window.print()">🖨️ طباعة</button> <button class="btn" style="background:var(--mu)" onclick="closeInv()">إغلاق</button></div></div>';
   $('inv').innerHTML=h;$('inv').style.display='block'}
@@ -215,7 +221,7 @@ function markSent(k){db.sent[k+'_'+today()]=1;save()}
 function delSale(i){if(!confirm('حذف عملية البيع؟ هيتحذف معاها المقدم والتحصيلات الخاصة بيها.'))return;
   var s=db.sales.filter(function(x){return x.id==i})[0];if(!s)return;
   db.cash=db.cash.filter(function(c){return !(c.sale==i||c.rsale==i||(c.sh&&c.type=='in'&&c.sh.every(function(x){return x[0]==i})))});
-  if(!s.ret)db.bikes.forEach(function(b){if(b.id==s.bike)b.sold=false});
+  if(!s.ret)db.bikes.forEach(function(b){if(b.id==s.bike){b.sold=false;if(s.fresh){b.chassis='';b.engine=''}}});
   db.sales=db.sales.filter(function(x){return x.id!=i});save();render()}
 function delExp(i){if(!confirm('حذف المصروف؟'))return;db.exp=db.exp.filter(function(x){return x.id!=i});db.cash=db.cash.filter(function(c){return c.exp!=i});save();render()}
 function delCash(i){var c=db.cash.filter(function(x){return x.id==i})[0];if(!c||!confirm('حذف الحركة من الخزنة؟'))return;if(c.exp)db.exp=db.exp.filter(function(x){return x.id!=c.exp});db.cash=db.cash.filter(function(x){return x.id!=i});save();render()}
@@ -241,13 +247,13 @@ function dok(){var f2=dcb;dno();if(f2)f2()}
 window.alert=function(m){ask(m,null)};
 function rmSale(i){var s=db.sales.filter(function(x){return x.id==i})[0];if(!s)return;
   db.cash=db.cash.filter(function(c){return !(c.sale==i||c.rsale==i||(c.sh&&c.type=='in'&&c.sh.every(function(x){return x[0]==i})))});
-  if(!s.ret)db.bikes.forEach(function(b){if(b.id==s.bike)b.sold=false});
+  if(!s.ret)db.bikes.forEach(function(b){if(b.id==s.bike){b.sold=false;if(s.fresh){b.chassis='';b.engine=''}}});
   db.sales=db.sales.filter(function(x){return x.id!=i})}
 function rmBike(i){db.sales.filter(function(s){return s.bike==i}).forEach(function(s){rmSale(s.id)});
   db.bikes=db.bikes.filter(function(b){return b.id!=i});db.cash=db.cash.filter(function(c){return c.bike!=i&&c.rbike!=i})}
 function delSale(i){ask('حذف عملية البيع رقم '+i+'؟\nهيتحذف معاها المقدم والتحصيلات الخاصة بيها، والموتوسيكل هيرجع للمخزن.',function(){rmSale(i);save();render()})}
 function delBike(i){var n1=db.sales.filter(function(s){return s.bike==i}).length;
-  ask('حذف الموتوسيكل '+bn(i)+'؟'+(n1?'\nهيتحذف معاه '+n1+' عملية بيع وتحصيلاتها.':'')+'\nوهيتحذف كمان المبلغ المدفوع للمورد عنه من الخزنة.',function(){rmBike(i);save();render()})}
+  ask('حذف الموتوسيكل '+bn(i)+'؟'+(n1?'\nهيتحذف معاه '+n1+' عملية بيع وتحصيلاتها.':''),function(){rmBike(i);save();render()})}
 function delExp(i){ask('حذف المصروف؟ هيتحذف كمان من الخزنة.',function(){db.exp=db.exp.filter(function(x){return x.id!=i});db.cash=db.cash.filter(function(c){return c.exp!=i});save();render()})}
 function delCash(i){var c=db.cash.filter(function(x){return x.id==i})[0];if(!c)return;
   ask('حذف الحركة دي من الخزنة؟'+(c.exp?'\nوهيتحذف المصروف المرتبط بيها.':'')+'\nأرصدة العملاء والموردين والأرباح هتتعدل تلقائي.',function(){if(c.exp)db.exp=db.exp.filter(function(x){return x.id!=c.exp});db.cash=db.cash.filter(function(x){return x.id!=i});save();render()})}
@@ -273,8 +279,8 @@ function findHTML(q){q=String(q||'').trim().toLowerCase();if(!q)return '<div cla
     var L=[];db.bikes.forEach(function(b){if(b.sup==c.id)L.push([b.id,b.date,'شراء'+(b.ret?' (مرتجع)':''),bn(b.id),b.cost])});
     db.cash.forEach(function(x){if(x.sup==c.id)L.push([x.id,x.date,x.type=='out'?'سداد':'مسترد',x.desc,x.amt])});
     h+='<div class="card"><h3>🏭 '+e(c.name)+' — '+e(c.phone)+' — المتبقي له: <span class="'+(supOwe(c.id)>0?'bad':'ok')+'">'+f(supOwe(c.id))+'</span></h3>'+tbl(['التاريخ','النوع','البيان','المبلغ'],srt(L).map(function(r){return row([r[1],r[2],e(r[3]),f(r[4])])}))+'</div>'});
-  var B=db.bikes.filter(function(b){return m(b.model)||m(b.color)||m(b.chassis)||m(b.year)});
-  if(B.length)h+='<div class="card"><h3>🏍️ موتوسيكلات</h3>'+tbl(['الموديل','اللون','السنة','الشاسيه','المورد','التكلفة','الحالة','العميل'],B.map(function(b){var s=db.sales.filter(function(x){return x.bike==b.id&&!x.ret})[0];return row([e(b.model),e(b.color),e(b.year),e(b.chassis),e(nm(db.sup,b.sup)),f(b.cost),b.ret?'مرتجع للمورد':b.sold?'مباع':'بالمخزن',s?e(nm(db.cust,s.cust)):'-'])}))+'</div>';
+  var B=db.bikes.filter(function(b){return m(b.type)||m(b.model)||m(b.color)||m(b.chassis)||m(b.engine)||m(b.year)});
+  if(B.length)h+='<div class="card"><h3>🏍️ موتوسيكلات</h3>'+tbl(['النوع / الموديل','اللون','السنة','الشاسيه','الموتور','المورد','التكلفة','الحالة','العميل'],B.map(function(b){var s=db.sales.filter(function(x){return x.bike==b.id&&!x.ret})[0];return row([e((b.type?b.type+' ':'')+b.model),e(b.color),e(b.year),e(b.chassis||'-'),e(b.engine||'-'),e(nm(db.sup,b.sup)),f(b.cost),b.ret?'مرتجع للمورد':b.sold?'مباع':'بالمخزن',s?e(nm(db.cust,s.cust)):'-'])}))+'</div>';
   var X=db.exp.filter(function(x){return m(x.cat)||m(x.note)||m(x.amt)||m(x.date)});
   if(X.length)h+='<div class="card"><h3>🧾 مصاريف</h3>'+tbl(['التاريخ','النوع','ملاحظة','المبلغ'],X.map(function(x){return row([x.date,e(x.cat),e(x.note),f(x.amt)])}))+'</div>';
   var C=db.cash.filter(function(x){return m(x.desc)||m(x.amt)||m(x.date)}).slice(-30).reverse();
